@@ -234,6 +234,9 @@ exports.getDeliveryById = async (req, res) => {
 
     res.json({
       ...delivery,
+      // Proof-of-delivery photo (relative path served at /uploads) — explicitly
+      // surfaced so the admin detail view always receives it.
+      image_url: delivery.image_url || null,
       payment: payments.length > 0 ? payments[0] : null
     });
   } catch (error) {
@@ -285,7 +288,7 @@ exports.markAsPaid = async (req, res) => {
       await connection.commit();
       connection.release();
 
-      // Get updated delivery
+      // Get updated delivery (includes the persisted proof photo reference)
       const [updated] = await db.query(
         `SELECT d.*, u.name as staff_name
          FROM deliveries d
@@ -310,19 +313,46 @@ exports.uploadImage = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!req.file) {
+    // The route middleware normalises multipart field names ("image", "photo", "file", …) into req.file for us.
+    const file = req.file || (req.files && req.files[0]);
+
+    if (!file) {
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    const imageUrl = `/uploads/${req.file.filename}`;
+    // Make sure the delivery exists before attaching the proof photo
+    const [existing] = await db.query(
+      'SELECT id FROM deliveries WHERE id = ?',
+      [id]
+    );
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Delivery not found' });
+    }
 
-    // Update delivery with image URL
+    // Store the relative path — the server exposes the uploads directory
+    // at /uploads, and the frontend resolves it against the asset base URL.
+    const imageUrl = `/uploads/${file.filename}`;
+
+    // Persist the proof-photo reference on the delivery
     await db.query(
       'UPDATE deliveries SET image_url = ? WHERE id = ?',
       [imageUrl, id]
     );
 
-    res.json({ image_url: imageUrl });
+    // Return the delivery with the freshly persisted photo reference so the
+    // admin detail view can render it right away.
+    const [updated] = await db.query(
+      `SELECT d.*, u.name as staff_name
+       FROM deliveries d
+       JOIN users u ON d.staff_id = u.id
+       WHERE d.id = ?`,
+      [id]
+    );
+
+    res.json({
+      image_url: imageUrl,
+      delivery: updated[0],
+    });
   } catch (error) {
     console.error('Upload image error:', error);
     res.status(500).json({ error: 'Server error' });

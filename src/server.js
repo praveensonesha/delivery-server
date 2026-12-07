@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 require('dotenv').config();
 const serverActive = require('./cron/serverActive');
 const packageJson = require('../package.json');
@@ -17,8 +18,17 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded files
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// Serve uploaded proof-of-delivery photos.
+// Keep this mount in sync with multer's destination in src/routes/deliveryRoutes.js —
+// the frontend builds image URLs as `${host}/uploads/<filename>`, so the static
+// mount must expose the same directory under the /uploads prefix.
+const UPLOADS_DIR = path.join(__dirname, '../uploads');
+try {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+} catch (err) {
+  console.error('Could not create uploads directory:', err);
+}
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 // Keep the server active
 serverActive();

@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS deliveries (
   customer_phone VARCHAR(15),
   amount DECIMAL(10,2) NOT NULL,
   description TEXT,
+  -- Proof-of-delivery photo uploaded by staff on completion.
+  -- Nullable relative path (e.g. /uploads/delivery-…jpg); persisted by the
+  -- image-upload endpoint and returned in delivery detail responses so the
+  -- admin view can render it.
   image_url VARCHAR(255),
   status ENUM('unpaid', 'paid') DEFAULT 'unpaid',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
